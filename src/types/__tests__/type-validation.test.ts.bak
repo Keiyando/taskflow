@@ -1,0 +1,191 @@
+/**
+ * Type validation tests to ensure all types are correctly defined
+ * and can be used together without issues
+ */
+
+import type {
+  Block,
+  BlockType,
+  BlockContent,
+  CreateBlockParams,
+  UpdateBlockParams,
+  Selection,
+  Page,
+  PageSettings,
+  CreatePageParams,
+  Database,
+  DatabaseProperty,
+  PropertyType,
+  EditorState,
+  HistoryState,
+  SearchState,
+  BlockId,
+  PageId,
+  DatabaseId,
+  createBlockId,
+  createPageId,
+  createDatabaseId,
+} from '../index';
+
+// Test that all basic types can be created
+describe('Type Validation', () => {
+  it('should create valid Block type', () => {
+    const blockId = createBlockId('test-block-1');
+    const pageId = createPageId('test-page-1');
+    
+    const block: Block = {
+      id: blockId,
+      type: 'text' as BlockType,
+      content: {
+        text: 'Hello World',
+        annotations: []
+      } as BlockContent,
+      children: [],
+      parentId: null,
+      pageId: pageId,
+      order: 0,
+      indent: 0,
+      isExpanded: true,
+      isSelected: false,
+      isFocused: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      properties: {}
+    };
+
+    expect(block.id).toBe(blockId);
+    expect(block.type).toBe('text');
+  });
+
+  it('should create valid Page type', () => {
+    const pageId = createPageId('test-page-1');
+    
+    const page: Page = {
+      id: pageId,
+      title: 'Test Page',
+      emoji: '📝',
+      rootBlockIds: [],
+      blocks: new Map(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      lastViewedAt: new Date(),
+      settings: {
+        font: 'default',
+        fontSize: 'medium',
+        fullWidth: false,
+        showTableOfContents: true,
+        showBacklinks: true,
+        lock: false
+      } as PageSettings,
+      linkedPageIds: [],
+      backlinks: [],
+      isTemplate: false,
+      isArchived: false,
+      isFavorite: false,
+      isPinned: false
+    };
+
+    expect(page.id).toBe(pageId);
+    expect(page.title).toBe('Test Page');
+  });
+
+  it('should create valid Database type', () => {
+    const databaseId = createDatabaseId('test-db-1');
+    
+    const database: Database = {
+      id: databaseId,
+      name: 'Test Database',
+      properties: [],
+      items: [],
+      views: [],
+      currentViewId: 'default-view'
+    };
+
+    expect(database.id).toBe(databaseId);
+    expect(database.name).toBe('Test Database');
+  });
+
+  it('should create valid EditorState type', () => {
+    const pageId = createPageId('test-page-1');
+    
+    const editorState: EditorState = {
+      currentPageId: pageId,
+      selection: {
+        type: 'none',
+        blockIds: []
+      } as Selection,
+      focusedBlockId: null,
+      editingBlockId: null,
+      cursorPosition: 0,
+      isEditing: false,
+      isDragging: false,
+      draggedBlockId: null,
+      dragTarget: null,
+      isCommandPaletteOpen: false,
+      blockMenu: null,
+      clipboard: null,
+      lastInteractionAt: new Date()
+    };
+
+    expect(editorState.currentPageId).toBe(pageId);
+    expect(editorState.selection.type).toBe('none');
+  });
+
+  it('should create valid utility parameters', () => {
+    const createParams: CreateBlockParams = {
+      type: 'task',
+      content: 'New task',
+      properties: {
+        checked: false,
+        priority: 'medium'
+      }
+    };
+
+    const updateParams: UpdateBlockParams = {
+      content: {
+        text: 'Updated content',
+        annotations: []
+      },
+      properties: {
+        checked: true
+      }
+    };
+
+    expect(createParams.type).toBe('task');
+    expect(updateParams.properties?.checked).toBe(true);
+  });
+
+  it('should validate property types', () => {
+    const propertyTypes: PropertyType[] = [
+      'text',
+      'number',
+      'select',
+      'multiSelect',
+      'date',
+      'checkbox',
+      'url',
+      'email',
+      'phone',
+      'formula',
+      'relation',
+      'rollup'
+    ];
+
+    const databaseProperty: DatabaseProperty = {
+      id: 'prop-1',
+      name: 'Status',
+      type: 'select',
+      required: false,
+      isTitle: false,
+      options: {
+        selectOptions: [
+          { id: 'opt-1', name: 'Todo', color: '#ff0000' },
+          { id: 'opt-2', name: 'Done', color: '#00ff00' }
+        ]
+      }
+    };
+
+    expect(propertyTypes).toContain('select');
+    expect(databaseProperty.type).toBe('select');
+  });
+});

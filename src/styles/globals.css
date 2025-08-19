@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 221.2 83.2% 53.3%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222.2 84% 4.9%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96%;
+    --accent-foreground: 222.2 84% 4.9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 221.2 83.2% 53.3%;
+    --radius: 0.5rem;
+
+    /* TaskFlow specific variables */
+    --editor-background: 0 0% 100%;
+    --block-hover: 0 0% 96%;
+    --block-selected: 221.2 83.2% 96%;
+    --block-focused: 221.2 83.2% 53.3%;
+    --indent-line: 214.3 31.8% 91.4%;
+    --indent-line-active: 221.2 83.2% 75%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 222.2 84% 4.9%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 224.3 76.3% 94.1%;
+
+    /* TaskFlow dark mode */
+    --editor-background: 222.2 84% 4.9%;
+    --block-hover: 217.2 32.6% 17.5%;
+    --block-selected: 217.2 91.2% 15%;
+    --block-focused: 217.2 91.2% 59.8%;
+    --indent-line: 217.2 32.6% 17.5%;
+    --indent-line-active: 217.2 91.2% 35%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings:
+      'rlig' 1,
+      'calt' 1;
+  }
+}
+
+/* TaskFlow Editor Styles */
+@layer components {
+  .block-editor {
+    @apply outline-none min-h-[1.6em] relative;
+  }
+
+  .block-editor:empty::before {
+    content: attr(data-placeholder);
+    @apply text-muted-foreground pointer-events-none;
+  }
+
+  .block-focused .block-editor::after {
+    content: '';
+    @apply absolute left-[-12px] top-0 bottom-0 w-[2px] bg-primary;
+  }
+
+  .indent-guide {
+    @apply absolute w-px bg-border;
+    left: calc(var(--indent-width, 24px) * var(--level, 0));
+  }
+
+  .indent-guide.active {
+    @apply bg-primary/50;
+  }
+
+  .block-handle {
+    @apply opacity-0 cursor-grab transition-opacity duration-150;
+  }
+
+  .block:hover .block-handle {
+    @apply opacity-30;
+  }
+
+  .block-handle:hover {
+    @apply opacity-60;
+  }
+
+  .block-handle:active {
+    @apply cursor-grabbing;
+  }
+}

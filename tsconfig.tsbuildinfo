@@ -1,0 +1,1 @@
+{"root":["./src/main.tsx","./src/app/app.simple.tsx","./src/app/app.tsx","./src/stores/block.store.ts","./src/stores/ui.store.ts","./src/types/blocks.ts","./src/types/database.ts","./src/types/editor.ts","./src/types/index.ts","./src/types/pages.ts","./src/utils/helpers.ts"],"version":"5.9.2"}

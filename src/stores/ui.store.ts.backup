@@ -1,0 +1,698 @@
+import { create } from 'zustand';
+import { devtools } from 'zustand/middleware';
+import { immer } from 'zustand/middleware/immer';
+
+/**
+ * Theme types for the application
+ */
+export type Theme = 'light' | 'dark' | 'system';
+
+/**
+ * Font settings for the editor
+ */
+export type FontFamily = 'default' | 'serif' | 'mono';
+export type FontSize = 'small' | 'medium' | 'large';
+
+/**
+ * Command palette state
+ */
+interface CommandPaletteState {
+  isOpen: boolean;
+  query: string;
+  selectedIndex: number;
+  commands: Command[];
+}
+
+/**
+ * Command interface for the command palette
+ */
+interface Command {
+  id: string;
+  label: string;
+  description?: string;
+  icon?: string;
+  shortcut?: string;
+  category: 'page' | 'block' | 'navigation' | 'edit' | 'view';
+  action: () => void;
+}
+
+/**
+ * Modal state management
+ */
+interface ModalState {
+  isOpen: boolean;
+  type: 'settings' | 'help' | 'export' | 'import' | 'page-settings' | null;
+  data?: any;
+}
+
+/**
+ * Sidebar configuration
+ */
+interface SidebarState {
+  isOpen: boolean;
+  width: number;
+  minWidth: number;
+  maxWidth: number;
+  isResizing: boolean;
+}
+
+/**
+ * Layout and view settings
+ */
+interface LayoutState {
+  fullWidth: boolean;
+  showTableOfContents: boolean;
+  showBacklinks: boolean;
+  focusMode: boolean;
+  zenMode: boolean;
+}
+
+/**
+ * Editor settings and preferences
+ */
+interface EditorSettings {
+  font: FontFamily;
+  fontSize: FontSize;
+  lineHeight: number;
+  showLineNumbers: boolean;
+  wordWrap: boolean;
+  spellCheck: boolean;
+  autoSave: boolean;
+  autoSaveDelay: number;
+}
+
+/**
+ * Notification system
+ */
+interface Notification {
+  id: string;
+  type: 'success' | 'error' | 'warning' | 'info';
+  title: string;
+  message?: string;
+  duration?: number;
+  action?: {
+    label: string;
+    handler: () => void;
+  };
+}
+
+/**
+ * UI state interface
+ */
+interface UIState {
+  // Theme and appearance
+  theme: Theme;
+  resolvedTheme: 'light' | 'dark';
+  
+  // Layout components
+  sidebar: SidebarState;
+  commandPalette: CommandPaletteState;
+  modal: ModalState;
+  layout: LayoutState;
+  
+  // Editor settings
+  editor: EditorSettings;
+  
+  // Notifications
+  notifications: Notification[];
+  maxNotifications: number;
+  
+  // Loading states
+  isInitializing: boolean;
+  loadingStates: Record<string, boolean>;
+  
+  // Keyboard shortcuts
+  shortcutsEnabled: boolean;
+  customShortcuts: Record<string, string>;
+  
+  // Recent activity
+  recentPages: string[];
+  maxRecentPages: number;
+  
+  // Search state
+  searchQuery: string;
+  searchResults: any[];
+  isSearching: boolean;
+}
+
+/**
+ * UI actions interface
+ */
+interface UIActions {
+  // Theme management
+  setTheme: (theme: Theme) => void;
+  toggleTheme: () => void;
+  setResolvedTheme: (theme: 'light' | 'dark') => void;
+  
+  // Sidebar management
+  toggleSidebar: () => void;
+  setSidebarOpen: (isOpen: boolean) => void;
+  setSidebarWidth: (width: number) => void;
+  startSidebarResize: () => void;
+  endSidebarResize: () => void;
+  
+  // Command palette
+  openCommandPalette: (query?: string) => void;
+  closeCommandPalette: () => void;
+  setCommandPaletteQuery: (query: string) => void;
+  selectCommand: (index: number) => void;
+  executeSelectedCommand: () => void;
+  registerCommand: (command: Command) => void;
+  unregisterCommand: (commandId: string) => void;
+  
+  // Modal management
+  openModal: (type: ModalState['type'], data?: any) => void;
+  closeModal: () => void;
+  
+  // Layout controls
+  toggleFullWidth: () => void;
+  setFullWidth: (fullWidth: boolean) => void;
+  toggleTableOfContents: () => void;
+  toggleBacklinks: () => void;
+  toggleFocusMode: () => void;
+  toggleZenMode: () => void;
+  
+  // Editor settings
+  setFont: (font: FontFamily) => void;
+  setFontSize: (fontSize: FontSize) => void;
+  setLineHeight: (lineHeight: number) => void;
+  toggleLineNumbers: () => void;
+  toggleWordWrap: () => void;
+  toggleSpellCheck: () => void;
+  setAutoSave: (enabled: boolean) => void;
+  setAutoSaveDelay: (delay: number) => void;
+  
+  // Notifications
+  addNotification: (notification: Omit<Notification, 'id'>) => void;
+  removeNotification: (id: string) => void;
+  clearNotifications: () => void;
+  
+  // Loading states
+  setLoading: (key: string, loading: boolean) => void;
+  clearAllLoading: () => void;
+  
+  // Keyboard shortcuts
+  toggleShortcuts: () => void;
+  setCustomShortcut: (action: string, shortcut: string) => void;
+  resetShortcuts: () => void;
+  
+  // Recent pages
+  addRecentPage: (pageId: string) => void;
+  removeRecentPage: (pageId: string) => void;
+  clearRecentPages: () => void;
+  
+  // Search
+  setSearchQuery: (query: string) => void;
+  setSearchResults: (results: any[]) => void;
+  setSearching: (isSearching: boolean) => void;
+  clearSearch: () => void;
+  
+  // Utility
+  reset: () => void;
+  exportSettings: () => string;
+  importSettings: (settings: string) => boolean;
+}
+
+/**
+ * Default UI state
+ */
+const defaultUIState: UIState = {
+  theme: 'system',
+  resolvedTheme: 'light',
+  
+  sidebar: {
+    isOpen: true,
+    width: 280,
+    minWidth: 200,
+    maxWidth: 500,
+    isResizing: false
+  },
+  
+  commandPalette: {
+    isOpen: false,
+    query: '',
+    selectedIndex: 0,
+    commands: []
+  },
+  
+  modal: {
+    isOpen: false,
+    type: null,
+    data: undefined
+  },
+  
+  layout: {
+    fullWidth: false,
+    showTableOfContents: false,
+    showBacklinks: true,
+    focusMode: false,
+    zenMode: false
+  },
+  
+  editor: {
+    font: 'default',
+    fontSize: 'medium',
+    lineHeight: 1.5,
+    showLineNumbers: false,
+    wordWrap: true,
+    spellCheck: true,
+    autoSave: true,
+    autoSaveDelay: 1000
+  },
+  
+  notifications: [],
+  maxNotifications: 5,
+  
+  isInitializing: false,
+  loadingStates: {},
+  
+  shortcutsEnabled: true,
+  customShortcuts: {},
+  
+  recentPages: [],
+  maxRecentPages: 10,
+  
+  searchQuery: '',
+  searchResults: [],
+  isSearching: false
+};
+
+/**
+ * Generate unique ID for notifications
+ */
+const generateNotificationId = (): string => {
+  return `notification-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
+/**
+ * UI store using Zustand with Immer and devtools
+ */
+export const useUIStore = create<UIState & UIActions>()(
+  devtools(
+    immer((set, get) => ({
+      ...defaultUIState,
+
+      // Theme management
+      setTheme: (theme: Theme) => {
+        set((draft) => {
+          draft.theme = theme;
+          
+          // Auto-resolve system theme
+          if (theme === 'system') {
+            draft.resolvedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          } else {
+            draft.resolvedTheme = theme;
+          }
+        });
+      },
+
+      toggleTheme: () => {
+        const currentResolvedTheme = get().resolvedTheme;
+        const newTheme = currentResolvedTheme === 'light' ? 'dark' : 'light';
+        get().setTheme(newTheme);
+      },
+
+      setResolvedTheme: (theme: 'light' | 'dark') => {
+        set((draft) => {
+          draft.resolvedTheme = theme;
+        });
+      },
+
+      // Sidebar management
+      toggleSidebar: () => {
+        set((draft) => {
+          draft.sidebar.isOpen = !draft.sidebar.isOpen;
+        });
+      },
+
+      setSidebarOpen: (isOpen: boolean) => {
+        set((draft) => {
+          draft.sidebar.isOpen = isOpen;
+        });
+      },
+
+      setSidebarWidth: (width: number) => {
+        set((draft) => {
+          const { minWidth, maxWidth } = draft.sidebar;
+          draft.sidebar.width = Math.max(minWidth, Math.min(maxWidth, width));
+        });
+      },
+
+      startSidebarResize: () => {
+        set((draft) => {
+          draft.sidebar.isResizing = true;
+        });
+      },
+
+      endSidebarResize: () => {
+        set((draft) => {
+          draft.sidebar.isResizing = false;
+        });
+      },
+
+      // Command palette
+      openCommandPalette: (query = '') => {
+        set((draft) => {
+          draft.commandPalette.isOpen = true;
+          draft.commandPalette.query = query;
+          draft.commandPalette.selectedIndex = 0;
+        });
+      },
+
+      closeCommandPalette: () => {
+        set((draft) => {
+          draft.commandPalette.isOpen = false;
+          draft.commandPalette.query = '';
+          draft.commandPalette.selectedIndex = 0;
+        });
+      },
+
+      setCommandPaletteQuery: (query: string) => {
+        set((draft) => {
+          draft.commandPalette.query = query;
+          draft.commandPalette.selectedIndex = 0;
+        });
+      },
+
+      selectCommand: (index: number) => {
+        set((draft) => {
+          const { commands } = draft.commandPalette;
+          if (index >= 0 && index < commands.length) {
+            draft.commandPalette.selectedIndex = index;
+          }
+        });
+      },
+
+      executeSelectedCommand: () => {
+        const { commandPalette } = get();
+        const selectedCommand = commandPalette.commands[commandPalette.selectedIndex];
+        
+        if (selectedCommand) {
+          selectedCommand.action();
+          get().closeCommandPalette();
+        }
+      },
+
+      registerCommand: (command: Command) => {
+        set((draft) => {
+          const existingIndex = draft.commandPalette.commands.findIndex(c => c.id === command.id);
+          if (existingIndex >= 0) {
+            draft.commandPalette.commands[existingIndex] = command;
+          } else {
+            draft.commandPalette.commands.push(command);
+          }
+        });
+      },
+
+      unregisterCommand: (commandId: string) => {
+        set((draft) => {
+          draft.commandPalette.commands = draft.commandPalette.commands.filter(c => c.id !== commandId);
+        });
+      },
+
+      // Modal management
+      openModal: (type: ModalState['type'], data?: any) => {
+        set((draft) => {
+          draft.modal = {
+            isOpen: true,
+            type,
+            data
+          };
+        });
+      },
+
+      closeModal: () => {
+        set((draft) => {
+          draft.modal = {
+            isOpen: false,
+            type: null,
+            data: undefined
+          };
+        });
+      },
+
+      // Layout controls
+      toggleFullWidth: () => {
+        set((draft) => {
+          draft.layout.fullWidth = !draft.layout.fullWidth;
+        });
+      },
+
+      setFullWidth: (fullWidth: boolean) => {
+        set((draft) => {
+          draft.layout.fullWidth = fullWidth;
+        });
+      },
+
+      toggleTableOfContents: () => {
+        set((draft) => {
+          draft.layout.showTableOfContents = !draft.layout.showTableOfContents;
+        });
+      },
+
+      toggleBacklinks: () => {
+        set((draft) => {
+          draft.layout.showBacklinks = !draft.layout.showBacklinks;
+        });
+      },
+
+      toggleFocusMode: () => {
+        set((draft) => {
+          draft.layout.focusMode = !draft.layout.focusMode;
+        });
+      },
+
+      toggleZenMode: () => {
+        set((draft) => {
+          draft.layout.zenMode = !draft.layout.zenMode;
+        });
+      },
+
+      // Editor settings
+      setFont: (font: FontFamily) => {
+        set((draft) => {
+          draft.editor.font = font;
+        });
+      },
+
+      setFontSize: (fontSize: FontSize) => {
+        set((draft) => {
+          draft.editor.fontSize = fontSize;
+        });
+      },
+
+      setLineHeight: (lineHeight: number) => {
+        set((draft) => {
+          draft.editor.lineHeight = Math.max(1.0, Math.min(3.0, lineHeight));
+        });
+      },
+
+      toggleLineNumbers: () => {
+        set((draft) => {
+          draft.editor.showLineNumbers = !draft.editor.showLineNumbers;
+        });
+      },
+
+      toggleWordWrap: () => {
+        set((draft) => {
+          draft.editor.wordWrap = !draft.editor.wordWrap;
+        });
+      },
+
+      toggleSpellCheck: () => {
+        set((draft) => {
+          draft.editor.spellCheck = !draft.editor.spellCheck;
+        });
+      },
+
+      setAutoSave: (enabled: boolean) => {
+        set((draft) => {
+          draft.editor.autoSave = enabled;
+        });
+      },
+
+      setAutoSaveDelay: (delay: number) => {
+        set((draft) => {
+          draft.editor.autoSaveDelay = Math.max(500, Math.min(10000, delay));
+        });
+      },
+
+      // Notifications
+      addNotification: (notification: Omit<Notification, 'id'>) => {
+        const id = generateNotificationId();
+        
+        set((draft) => {
+          const newNotification: Notification = {
+            id,
+            ...notification
+          };
+          
+          draft.notifications.unshift(newNotification);
+          
+          // Maintain max notifications limit
+          if (draft.notifications.length > draft.maxNotifications) {
+            draft.notifications = draft.notifications.slice(0, draft.maxNotifications);
+          }
+        });
+        
+        // Auto-remove notification after duration
+        if (notification.duration && notification.duration > 0) {
+          setTimeout(() => {
+            get().removeNotification(id);
+          }, notification.duration);
+        }
+      },
+
+      removeNotification: (id: string) => {
+        set((draft) => {
+          draft.notifications = draft.notifications.filter(n => n.id !== id);
+        });
+      },
+
+      clearNotifications: () => {
+        set((draft) => {
+          draft.notifications = [];
+        });
+      },
+
+      // Loading states
+      setLoading: (key: string, loading: boolean) => {
+        set((draft) => {
+          if (loading) {
+            draft.loadingStates[key] = true;
+          } else {
+            delete draft.loadingStates[key];
+          }
+        });
+      },
+
+      clearAllLoading: () => {
+        set((draft) => {
+          draft.loadingStates = {};
+        });
+      },
+
+      // Keyboard shortcuts
+      toggleShortcuts: () => {
+        set((draft) => {
+          draft.shortcutsEnabled = !draft.shortcutsEnabled;
+        });
+      },
+
+      setCustomShortcut: (action: string, shortcut: string) => {
+        set((draft) => {
+          draft.customShortcuts[action] = shortcut;
+        });
+      },
+
+      resetShortcuts: () => {
+        set((draft) => {
+          draft.customShortcuts = {};
+        });
+      },
+
+      // Recent pages
+      addRecentPage: (pageId: string) => {
+        set((draft) => {
+          // Remove if already exists
+          draft.recentPages = draft.recentPages.filter(id => id !== pageId);
+          
+          // Add to beginning
+          draft.recentPages.unshift(pageId);
+          
+          // Maintain max limit
+          if (draft.recentPages.length > draft.maxRecentPages) {
+            draft.recentPages = draft.recentPages.slice(0, draft.maxRecentPages);
+          }
+        });
+      },
+
+      removeRecentPage: (pageId: string) => {
+        set((draft) => {
+          draft.recentPages = draft.recentPages.filter(id => id !== pageId);
+        });
+      },
+
+      clearRecentPages: () => {
+        set((draft) => {
+          draft.recentPages = [];
+        });
+      },
+
+      // Search
+      setSearchQuery: (query: string) => {
+        set((draft) => {
+          draft.searchQuery = query;
+        });
+      },
+
+      setSearchResults: (results: any[]) => {
+        set((draft) => {
+          draft.searchResults = results;
+        });
+      },
+
+      setSearching: (isSearching: boolean) => {
+        set((draft) => {
+          draft.isSearching = isSearching;
+        });
+      },
+
+      clearSearch: () => {
+        set((draft) => {
+          draft.searchQuery = '';
+          draft.searchResults = [];
+          draft.isSearching = false;
+        });
+      },
+
+      // Utility
+      reset: () => {
+        set(() => ({ ...defaultUIState }));
+      },
+
+      exportSettings: () => {
+        const { theme, editor, layout, customShortcuts } = get();
+        const settings = {
+          theme,
+          editor,
+          layout,
+          customShortcuts
+        };
+        return JSON.stringify(settings, null, 2);
+      },
+
+      importSettings: (settingsJson: string) => {
+        try {
+          const settings = JSON.parse(settingsJson);
+          
+          set((draft) => {
+            if (settings.theme) draft.theme = settings.theme;
+            if (settings.editor) Object.assign(draft.editor, settings.editor);
+            if (settings.layout) Object.assign(draft.layout, settings.layout);
+            if (settings.customShortcuts) draft.customShortcuts = settings.customShortcuts;
+          });
+          
+          return true;
+        } catch (error) {
+          console.error('Failed to import settings:', error);
+          return false;
+        }
+      }
+    })),
+    {
+      name: 'ui-store',
+      partialize: (state: UIState & UIActions) => ({
+        theme: state.theme,
+        sidebar: {
+          isOpen: state.sidebar.isOpen,
+          width: state.sidebar.width
+        },
+        layout: state.layout,
+        editor: state.editor,
+        customShortcuts: state.customShortcuts,
+        recentPages: state.recentPages
+      })
+    }
+  )
+);

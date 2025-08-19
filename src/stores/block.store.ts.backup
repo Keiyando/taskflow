@@ -1,0 +1,799 @@
+import { create } from 'zustand';
+import { devtools } from 'zustand/middleware';
+import { 
+  Block, 
+  BlockId, 
+  BlockType, 
+  PageId, 
+  Page, 
+  Selection, 
+  CreateBlockParams, 
+  UpdateBlockParams,
+  CreatePageParams,
+  createBlockId,
+  createPageId 
+} from '../types';
+
+/**
+ * State interface for the block store
+ */
+interface BlockState {
+  // Core state
+  pages: Map<PageId, Page>;
+  currentPageId: PageId | null;
+  selection: Selection;
+  
+  // History for undo/redo
+  history: BlockHistoryEntry[];
+  historyIndex: number;
+  maxHistorySize: number;
+  
+  // Loading and error states
+  isLoading: boolean;
+  error: string | null;
+}
+
+/**
+ * Actions interface for the block store
+ */
+interface BlockActions {
+  // Page operations
+  createPage: (params?: Partial<CreatePageParams>) => PageId;
+  deletePage: (pageId: PageId) => void;
+  updatePage: (pageId: PageId, updates: Partial<Page>) => void;
+  setCurrentPage: (pageId: PageId) => void;
+  duplicatePage: (pageId: PageId) => PageId;
+  
+  // Block operations
+  createBlock: (params: CreateBlockParams) => BlockId;
+  updateBlock: (blockId: BlockId, updates: UpdateBlockParams) => void;
+  deleteBlock: (blockId: BlockId) => void;
+  duplicateBlock: (blockId: BlockId) => BlockId;
+  
+  // Block movement and hierarchy
+  moveBlock: (blockId: BlockId, targetId: BlockId, position: 'before' | 'after' | 'inside') => void;
+  indentBlock: (blockId: BlockId) => void;
+  outdentBlock: (blockId: BlockId) => void;
+  
+  // Selection management
+  selectBlock: (blockId: BlockId, multiSelect?: boolean) => void;
+  selectRange: (fromBlockId: BlockId, toBlockId: BlockId) => void;
+  clearSelection: () => void;
+  selectAll: () => void;
+  
+  // Content editing
+  updateBlockContent: (blockId: BlockId, content: string) => void;
+  transformBlockType: (blockId: BlockId, newType: BlockType) => void;
+  
+  // History operations
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  pushHistory: (action: string, snapshot: BlockState) => void;
+  
+  // Utility functions
+  getBlock: (blockId: BlockId) => Block | undefined;
+  getPage: (pageId: PageId) => Page | undefined;
+  getBlocksByPage: (pageId: PageId) => Block[];
+  getBlockChildren: (blockId: BlockId) => Block[];
+  getBlockParent: (blockId: BlockId) => Block | undefined;
+  getRootBlocks: (pageId: PageId) => Block[];
+  
+  // State management
+  setLoading: (loading: boolean) => void;
+  setError: (error: string | null) => void;
+  reset: () => void;
+}
+
+/**
+ * History entry for undo/redo functionality
+ */
+interface BlockHistoryEntry {
+  action: string;
+  timestamp: Date;
+  snapshot: Partial<BlockState>;
+}
+
+/**
+ * Utility function to generate unique IDs
+ */
+const generateId = (): string => {
+  return crypto.randomUUID();
+};
+
+/**
+ * Create default block content
+ */
+const createDefaultBlockContent = (text: string = '') => ({
+  text,
+  annotations: []
+});
+
+/**
+ * Create default block properties based on type
+ */
+const getDefaultProperties = (type: BlockType) => {
+  switch (type) {
+    case 'task':
+      return { checked: false };
+    case 'heading1':
+    case 'heading2':
+    case 'heading3':
+      return { collapsed: false };
+    case 'toggle':
+      return { summary: '', collapsed: false };
+    case 'code':
+      return { language: 'javascript' };
+    default:
+      return {};
+  }
+};
+
+/**
+ * Calculate the next order value for block insertion
+ */
+const calculateNextOrder = (siblings: Block[]): number => {
+  if (siblings.length === 0) return 0;
+  return Math.max(...siblings.map(block => block.order)) + 1;
+};
+
+/**
+ * Initial state for the store
+ */
+const initialState: BlockState = {
+  pages: new Map(),
+  currentPageId: null,
+  selection: {
+    type: 'none',
+    blockIds: []
+  },
+  history: [],
+  historyIndex: -1,
+  maxHistorySize: 50,
+  isLoading: false,
+  error: null
+};
+
+/**
+ * Block store using Zustand with Immer for immutable updates
+ */
+export const useBlockStore = create<BlockState & BlockActions>()(
+  devtools(
+    (set, get) => ({
+      ...initialState,
+
+      // Page operations
+      createPage: (params = {}) => {
+        const pageId = createPageId(generateId());
+        const now = new Date();
+        
+        set((state) => ({
+          ...state,
+          pages: new Map([
+            ...state.pages,
+            [pageId, {
+          const newPage: Page = {
+            id: pageId,
+            title: params.title || 'Untitled',
+            emoji: params.emoji,
+            rootBlockIds: [],
+            blocks: new Map(),
+            createdAt: now,
+            updatedAt: now,
+            lastViewedAt: now,
+            settings: {
+              font: 'default',
+              fontSize: 'medium',
+              fullWidth: false,
+              showTableOfContents: false,
+              showBacklinks: true,
+              lock: false
+            },
+            parentPageId: params.parentPageId,
+            linkedPageIds: [],
+            backlinks: [],
+            isTemplate: false,
+            isArchived: false,
+            isFavorite: false,
+            isPinned: false
+          };
+          
+          draft.pages.set(pageId, newPage);
+          
+          // Set as current page if it's the first page
+          if (draft.pages.size === 1) {
+            draft.currentPageId = pageId;
+          }
+        });
+        
+        return pageId;
+      },
+
+      deletePage: (pageId: PageId) => {
+        set((draft) => {
+          draft.pages.delete(pageId);
+          
+          // Update current page if the deleted page was current
+          if (draft.currentPageId === pageId) {
+            const remainingPages = Array.from(draft.pages.keys());
+            draft.currentPageId = remainingPages.length > 0 ? remainingPages[0] : null;
+          }
+        });
+      },
+
+      updatePage: (pageId: PageId, updates: Partial<Page>) => {
+        set((draft) => {
+          const page = draft.pages.get(pageId);
+          if (page) {
+            Object.assign(page, updates, { updatedAt: new Date() });
+          }
+        });
+      },
+
+      setCurrentPage: (pageId: PageId) => {
+        set((draft) => {
+          draft.currentPageId = pageId;
+          
+          // Update last viewed timestamp
+          const page = draft.pages.get(pageId);
+          if (page) {
+            page.lastViewedAt = new Date();
+          }
+        });
+      },
+
+      duplicatePage: (pageId: PageId) => {
+        const page = get().getPage(pageId);
+        if (!page) return createPageId('');
+        
+        const newPageId = createPageId(generateId());
+        const now = new Date();
+        
+        set((draft) => {
+          const duplicatedPage: Page = {
+            ...page,
+            id: newPageId,
+            title: `${page.title} (Copy)`,
+            createdAt: now,
+            updatedAt: now,
+            lastViewedAt: now,
+            blocks: new Map(page.blocks),
+            rootBlockIds: [...page.rootBlockIds]
+          };
+          
+          draft.pages.set(newPageId, duplicatedPage);
+        });
+        
+        return newPageId;
+      },
+
+      // Block operations
+      createBlock: (params: CreateBlockParams) => {
+        const blockId = createBlockId(generateId());
+        const now = new Date();
+        const currentPageId = params.pageId || get().currentPageId;
+        
+        if (!currentPageId) {
+          throw new Error('No current page selected');
+        }
+        
+        set((draft) => {
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          // Calculate order and indent
+          let order = 0;
+          let indent = 0;
+          
+          if (params.parentId) {
+            const parent = page.blocks.get(params.parentId);
+            if (parent) {
+              const siblings = Array.from(page.blocks.values())
+                .filter(block => block.parentId === params.parentId);
+              order = calculateNextOrder(siblings);
+              indent = parent.indent + 1;
+            }
+          } else {
+            const rootBlocks = page.rootBlockIds
+              .map(id => page.blocks.get(id))
+              .filter(Boolean) as Block[];
+            order = calculateNextOrder(rootBlocks);
+          }
+          
+          const newBlock: Block = {
+            id: blockId,
+            type: params.type,
+            content: createDefaultBlockContent(params.content),
+            children: [],
+            parentId: params.parentId || null,
+            pageId: currentPageId,
+            order,
+            indent,
+            isExpanded: true,
+            isSelected: false,
+            isFocused: false,
+            createdAt: now,
+            updatedAt: now,
+            properties: { ...getDefaultProperties(params.type), ...params.properties }
+          };
+          
+          // Add block to page
+          page.blocks.set(blockId, newBlock);
+          
+          // Update parent's children or page's root blocks
+          if (params.parentId) {
+            const parent = page.blocks.get(params.parentId);
+            if (parent) {
+              parent.children.push(blockId);
+            }
+          } else {
+            if (params.afterBlockId) {
+              const afterIndex = page.rootBlockIds.indexOf(params.afterBlockId);
+              page.rootBlockIds.splice(afterIndex + 1, 0, blockId);
+            } else {
+              page.rootBlockIds.push(blockId);
+            }
+          }
+          
+          page.updatedAt = now;
+        });
+        
+        return blockId;
+      },
+
+      updateBlock: (blockId: BlockId, updates: UpdateBlockParams) => {
+        set((draft) => {
+          const currentPageId = draft.currentPageId;
+          if (!currentPageId) return;
+          
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          const block = page.blocks.get(blockId);
+          if (!block) return;
+          
+          // Update block properties
+          if (updates.content) {
+            Object.assign(block.content, updates.content);
+          }
+          
+          if (updates.properties) {
+            Object.assign(block.properties, updates.properties);
+          }
+          
+          if (updates.parentId !== undefined) {
+            block.parentId = updates.parentId;
+          }
+          
+          if (updates.order !== undefined) {
+            block.order = updates.order;
+          }
+          
+          if (updates.indent !== undefined) {
+            block.indent = updates.indent;
+          }
+          
+          block.updatedAt = new Date();
+          page.updatedAt = new Date();
+        });
+      },
+
+      deleteBlock: (blockId: BlockId) => {
+        set((draft) => {
+          const currentPageId = draft.currentPageId;
+          if (!currentPageId) return;
+          
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          const block = page.blocks.get(blockId);
+          if (!block) return;
+          
+          // Remove block from parent's children or page's root blocks
+          if (block.parentId) {
+            const parent = page.blocks.get(block.parentId);
+            if (parent) {
+              parent.children = parent.children.filter(id => id !== blockId);
+            }
+          } else {
+            page.rootBlockIds = page.rootBlockIds.filter(id => id !== blockId);
+          }
+          
+          // Recursively delete children
+          const deleteRecursive = (id: BlockId) => {
+            const blockToDelete = page.blocks.get(id);
+            if (blockToDelete) {
+              blockToDelete.children.forEach(deleteRecursive);
+              page.blocks.delete(id);
+            }
+          };
+          
+          deleteRecursive(blockId);
+          page.updatedAt = new Date();
+        });
+      },
+
+      duplicateBlock: (blockId: BlockId) => {
+        const block = get().getBlock(blockId);
+        if (!block) return createBlockId('');
+        
+        const newBlockId = createBlockId(generateId());
+        
+        set((draft) => {
+          const page = draft.pages.get(block.pageId);
+          if (!page) return;
+          
+          const duplicatedBlock: Block = {
+            ...block,
+            id: newBlockId,
+            children: [],
+            createdAt: new Date(),
+            updatedAt: new Date()
+          };
+          
+          page.blocks.set(newBlockId, duplicatedBlock);
+          
+          // Add to the same parent
+          if (block.parentId) {
+            const parent = page.blocks.get(block.parentId);
+            if (parent) {
+              const originalIndex = parent.children.indexOf(blockId);
+              parent.children.splice(originalIndex + 1, 0, newBlockId);
+            }
+          } else {
+            const originalIndex = page.rootBlockIds.indexOf(blockId);
+            page.rootBlockIds.splice(originalIndex + 1, 0, newBlockId);
+          }
+        });
+        
+        return newBlockId;
+      },
+
+      // Block movement and hierarchy
+      moveBlock: (blockId: BlockId, targetId: BlockId, position: 'before' | 'after' | 'inside') => {
+        set((draft) => {
+          const currentPageId = draft.currentPageId;
+          if (!currentPageId) return;
+          
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          const block = page.blocks.get(blockId);
+          const target = page.blocks.get(targetId);
+          if (!block || !target) return;
+          
+          // Remove from current position
+          if (block.parentId) {
+            const oldParent = page.blocks.get(block.parentId);
+            if (oldParent) {
+              oldParent.children = oldParent.children.filter(id => id !== blockId);
+            }
+          } else {
+            page.rootBlockIds = page.rootBlockIds.filter(id => id !== blockId);
+          }
+          
+          // Add to new position
+          if (position === 'inside') {
+            block.parentId = targetId;
+            block.indent = target.indent + 1;
+            target.children.push(blockId);
+          } else {
+            block.parentId = target.parentId;
+            block.indent = target.indent;
+            
+            if (target.parentId) {
+              const newParent = page.blocks.get(target.parentId);
+              if (newParent) {
+                const targetIndex = newParent.children.indexOf(targetId);
+                const insertIndex = position === 'before' ? targetIndex : targetIndex + 1;
+                newParent.children.splice(insertIndex, 0, blockId);
+              }
+            } else {
+              const targetIndex = page.rootBlockIds.indexOf(targetId);
+              const insertIndex = position === 'before' ? targetIndex : targetIndex + 1;
+              page.rootBlockIds.splice(insertIndex, 0, blockId);
+            }
+          }
+          
+          block.updatedAt = new Date();
+          page.updatedAt = new Date();
+        });
+      },
+
+      indentBlock: (blockId: BlockId) => {
+        set((draft) => {
+          const currentPageId = draft.currentPageId;
+          if (!currentPageId) return;
+          
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          const block = page.blocks.get(blockId);
+          if (!block) return;
+          
+          // Find the previous sibling to become the new parent
+          let siblings: BlockId[];
+          if (block.parentId) {
+            const parent = page.blocks.get(block.parentId);
+            siblings = parent?.children || [];
+          } else {
+            siblings = page.rootBlockIds;
+          }
+          
+          const blockIndex = siblings.indexOf(blockId);
+          if (blockIndex === 0) return; // Can't indent the first item
+          
+          const newParentId = siblings[blockIndex - 1];
+          const newParent = page.blocks.get(newParentId);
+          if (!newParent) return;
+          
+          // Remove from current position
+          siblings.splice(blockIndex, 1);
+          
+          // Add to new parent
+          block.parentId = newParentId;
+          block.indent = newParent.indent + 1;
+          newParent.children.push(blockId);
+          
+          block.updatedAt = new Date();
+        });
+      },
+
+      outdentBlock: (blockId: BlockId) => {
+        set((draft) => {
+          const currentPageId = draft.currentPageId;
+          if (!currentPageId) return;
+          
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          const block = page.blocks.get(blockId);
+          if (!block || !block.parentId) return; // Can't outdent root blocks
+          
+          const parent = page.blocks.get(block.parentId);
+          if (!parent) return;
+          
+          // Remove from current parent
+          parent.children = parent.children.filter(id => id !== blockId);
+          
+          // Add to grandparent level
+          block.parentId = parent.parentId;
+          block.indent = parent.indent;
+          
+          if (parent.parentId) {
+            const grandparent = page.blocks.get(parent.parentId);
+            if (grandparent) {
+              const parentIndex = grandparent.children.indexOf(parent.id);
+              grandparent.children.splice(parentIndex + 1, 0, blockId);
+            }
+          } else {
+            const parentIndex = page.rootBlockIds.indexOf(parent.id);
+            page.rootBlockIds.splice(parentIndex + 1, 0, blockId);
+          }
+          
+          block.updatedAt = new Date();
+        });
+      },
+
+      // Selection management
+      selectBlock: (blockId: BlockId, multiSelect = false) => {
+        set((draft) => {
+          if (multiSelect && draft.selection.type === 'multiple') {
+            if (draft.selection.blockIds.includes(blockId)) {
+              draft.selection.blockIds = draft.selection.blockIds.filter(id => id !== blockId);
+              if (draft.selection.blockIds.length === 0) {
+                draft.selection.type = 'none';
+              }
+            } else {
+              draft.selection.blockIds.push(blockId);
+            }
+          } else {
+            draft.selection = {
+              type: 'single',
+              blockIds: [blockId]
+            };
+          }
+        });
+      },
+
+      selectRange: (fromBlockId: BlockId, toBlockId: BlockId) => {
+        const currentPageId = get().currentPageId;
+        if (!currentPageId) return;
+        
+        const page = get().getPage(currentPageId);
+        if (!page) return;
+        
+        // Get all blocks in order and find the range
+        const allBlocks = get().getRootBlocks(currentPageId);
+        // This is a simplified implementation - you'd need to traverse the tree properly
+        const fromIndex = allBlocks.findIndex(block => block.id === fromBlockId);
+        const toIndex = allBlocks.findIndex(block => block.id === toBlockId);
+        
+        if (fromIndex === -1 || toIndex === -1) return;
+        
+        const startIndex = Math.min(fromIndex, toIndex);
+        const endIndex = Math.max(fromIndex, toIndex);
+        const selectedBlocks = allBlocks.slice(startIndex, endIndex + 1);
+        
+        set((draft) => {
+          draft.selection = {
+            type: 'range',
+            blockIds: selectedBlocks.map(block => block.id),
+            anchorBlockId: fromBlockId,
+            focusBlockId: toBlockId
+          };
+        });
+      },
+
+      clearSelection: () => {
+        set((draft) => {
+          draft.selection = {
+            type: 'none',
+            blockIds: []
+          };
+        });
+      },
+
+      selectAll: () => {
+        const currentPageId = get().currentPageId;
+        if (!currentPageId) return;
+        
+        const allBlocks = get().getBlocksByPage(currentPageId);
+        
+        set((draft) => {
+          draft.selection = {
+            type: 'multiple',
+            blockIds: allBlocks.map(block => block.id)
+          };
+        });
+      },
+
+      // Content editing
+      updateBlockContent: (blockId: BlockId, content: string) => {
+        get().updateBlock(blockId, {
+          content: { text: content }
+        });
+      },
+
+      transformBlockType: (blockId: BlockId, newType: BlockType) => {
+        set((draft) => {
+          const currentPageId = draft.currentPageId;
+          if (!currentPageId) return;
+          
+          const page = draft.pages.get(currentPageId);
+          if (!page) return;
+          
+          const block = page.blocks.get(blockId);
+          if (!block) return;
+          
+          block.type = newType;
+          block.properties = { ...getDefaultProperties(newType) };
+          block.updatedAt = new Date();
+        });
+      },
+
+      // History operations
+      undo: () => {
+        const { history, historyIndex } = get();
+        if (historyIndex >= 0) {
+          const entry = history[historyIndex];
+          set((draft) => {
+            Object.assign(draft, entry.snapshot);
+            draft.historyIndex = historyIndex - 1;
+          });
+        }
+      },
+
+      redo: () => {
+        const { history, historyIndex } = get();
+        if (historyIndex < history.length - 1) {
+          const entry = history[historyIndex + 1];
+          set((draft) => {
+            Object.assign(draft, entry.snapshot);
+            draft.historyIndex = historyIndex + 1;
+          });
+        }
+      },
+
+      canUndo: () => get().historyIndex >= 0,
+      canRedo: () => get().historyIndex < get().history.length - 1,
+
+      pushHistory: (action: string, snapshot: BlockState) => {
+        set((draft) => {
+          const entry: BlockHistoryEntry = {
+            action,
+            timestamp: new Date(),
+            snapshot: { ...snapshot }
+          };
+          
+          // Remove any redo history
+          draft.history = draft.history.slice(0, draft.historyIndex + 1);
+          
+          // Add new entry
+          draft.history.push(entry);
+          draft.historyIndex = draft.history.length - 1;
+          
+          // Maintain max history size
+          if (draft.history.length > draft.maxHistorySize) {
+            draft.history = draft.history.slice(-draft.maxHistorySize);
+            draft.historyIndex = draft.history.length - 1;
+          }
+        });
+      },
+
+      // Utility functions
+      getBlock: (blockId: BlockId) => {
+        const { pages, currentPageId } = get();
+        if (!currentPageId) return undefined;
+        
+        const page = pages.get(currentPageId);
+        return page?.blocks.get(blockId);
+      },
+
+      getPage: (pageId: PageId) => {
+        return get().pages.get(pageId);
+      },
+
+      getBlocksByPage: (pageId: PageId) => {
+        const page = get().getPage(pageId);
+        return page ? Array.from(page.blocks.values()) : [];
+      },
+
+      getBlockChildren: (blockId: BlockId) => {
+        const block = get().getBlock(blockId);
+        if (!block) return [];
+        
+        const { pages, currentPageId } = get();
+        if (!currentPageId) return [];
+        
+        const page = pages.get(currentPageId);
+        if (!page) return [];
+        
+        return block.children
+          .map(childId => page.blocks.get(childId))
+          .filter(Boolean) as Block[];
+      },
+
+      getBlockParent: (blockId: BlockId) => {
+        const block = get().getBlock(blockId);
+        if (!block || !block.parentId) return undefined;
+        
+        return get().getBlock(block.parentId);
+      },
+
+      getRootBlocks: (pageId: PageId) => {
+        const page = get().getPage(pageId);
+        if (!page) return [];
+        
+        return page.rootBlockIds
+          .map(blockId => page.blocks.get(blockId))
+          .filter(Boolean) as Block[];
+      },
+
+      // State management
+      setLoading: (loading: boolean) => {
+        set((draft) => {
+          draft.isLoading = loading;
+        });
+      },
+
+      setError: (error: string | null) => {
+        set((draft) => {
+          draft.error = error;
+        });
+      },
+
+      reset: () => {
+        set(() => ({ ...initialState }));
+      }
+    })),
+    {
+      name: 'block-store',
+      partialize: (state: BlockState & BlockActions) => ({
+        pages: state.pages,
+        currentPageId: state.currentPageId
+      })
+    }
+  )
+);
